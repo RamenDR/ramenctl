@@ -125,6 +125,12 @@ var (
 		},
 	}
 
+	// Fail the tests to trigger diagnostic gathering, then cancel the gather.
+	gatherDataCanceled = &helpers.TestingMock{
+		FailoverFunc: failoverFailed.FailoverFunc,
+		GatherFunc:   helpers.GatherDataCanceled[types.Context],
+	}
+
 	disappFailoverFailed = &helpers.TestingMock{
 		FailoverFunc: func(ctx types.TestContext) error {
 			if ctx.Deployer().IsDiscovered() {
@@ -269,6 +275,44 @@ func TestRunTestsFailed(t *testing.T) {
 		t.Fatal("command did not fail")
 	}
 
+	checkReport(
+		t,
+		test.report,
+		report.Failed,
+		report.Summary{Failed: len(testConfig.Tests)},
+	)
+	checkError(t, test.report,
+		"Test run failed (0 passed, 14 failed, 0 skipped, 0 canceled)")
+	if len(test.report.Steps) != 3 {
+		t.Fatalf("unexpected steps %+v", test.report.Steps)
+	}
+	validate := test.report.Steps[0]
+	checkStep(t, validate, &report.Step{Name: ValidateStep, Status: report.Passed})
+	setup := test.report.Steps[1]
+	checkStep(t, setup, &report.Step{Name: SetupStep, Status: report.Passed})
+	tests := test.report.Steps[2]
+	checkStep(t, tests, &report.Step{
+		Name:   TestsStep,
+		Status: report.Failed,
+		Err:    "Test run failed (0 passed, 14 failed, 0 skipped, 0 canceled)",
+	})
+	for i, tc := range testConfig.Tests {
+		result := tests.Items[i]
+		checkTest(t, result, tc, report.Failed, "deploy", "protect", "failover")
+	}
+}
+
+func TestRunGatherDataCanceled(t *testing.T) {
+	test := testCommand(t, testRun, gatherDataCanceled)
+
+	if err := test.Run(); err == nil {
+		t.Fatal("command did not fail")
+	}
+
+	// Diagnostic gathering is best effort. Canceling it leaves the report failed,
+	// not canceled, and preserves the original test results.
+	// Once diagnostics are reported as steps, also verify that namespace gathering
+	// ran and S3 gathering was skipped.
 	checkReport(
 		t,
 		test.report,
