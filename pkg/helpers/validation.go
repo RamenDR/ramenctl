@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/ramendr/ramen/e2e/types"
 	corev1 "k8s.io/api/core/v1"
@@ -183,6 +184,30 @@ func GatherDataFailed(
 		} else {
 			results <- gathering.Result{Name: cluster.Name}
 		}
+	}
+	close(results)
+	return results
+}
+
+// GatherDataCanceled returns results in the order of the input clusters: a wrapped
+// cancellation for the first, an ordinary failure for the second, and success for
+// any remaining clusters. This order lets tests verify that consumers keep reading
+// after cancellation and that a later failure does not override the canceled status.
+func GatherDataCanceled[C gathering.Context](
+	_ C,
+	clusters []*types.Cluster,
+	_ gathering.Options,
+) <-chan gathering.Result {
+	results := make(chan gathering.Result, len(clusters))
+	for i, cluster := range clusters {
+		result := gathering.Result{Name: cluster.Name}
+		switch i {
+		case 0:
+			result.Err = fmt.Errorf("gather interrupted: %w", context.Canceled)
+		case 1:
+			result.Err = errors.New("no data for you")
+		}
+		results <- result
 	}
 	close(results)
 	return results

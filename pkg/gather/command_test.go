@@ -59,6 +59,10 @@ var (
 		GatherFunc: helpers.GatherDataFailed,
 	}
 
+	gatherClusterCanceled = &helpers.ValidationMock{
+		GatherFunc: helpers.GatherDataCanceled[validation.Context],
+	}
+
 	gatherS3Failed = &helpers.ValidationMock{
 		GatherS3Func: helpers.GatherS3DataFailed,
 	}
@@ -187,6 +191,43 @@ func TestGatherApplicationGatherClusterFailed(t *testing.T) {
 			Err:    `Failed to gather data from cluster "hub"`,
 		},
 		{Name: "gather \"dr1\"", Status: report.Passed},
+		{Name: "gather \"dr2\"", Status: report.Passed},
+	}
+	checkItems(t, cmd.report.Steps[1], items)
+}
+
+func TestGatherApplicationGatherClusterCanceled(t *testing.T) {
+	cmd := testCommand(t, gatherClusterCanceled)
+	if err := cmd.Run(); err == nil {
+		t.Fatal("command did not fail")
+	}
+	checkReport(t, cmd.report, report.Canceled)
+	checkError(t, cmd.report, "Canceled gather data from clusters")
+	checkApplication(t, cmd.report, testApplication)
+
+	if len(cmd.report.Steps) != 2 {
+		t.Fatalf("unexpected steps %+v", cmd.report.Steps)
+	}
+	checkStep(t, cmd.report.Steps[0], &report.Step{Name: "validate config", Status: report.Passed})
+	checkStep(t, cmd.report.Steps[1], &report.Step{
+		Name:   "gather data",
+		Status: report.Canceled,
+		Err:    "Canceled gather data from clusters",
+	})
+
+	// All cluster results are recorded, but S3 profile inspection and gathering are skipped.
+	items := []*report.Step{
+		{Name: "inspect application", Status: report.Passed},
+		{
+			Name:   "gather \"hub\"",
+			Status: report.Canceled,
+			Err:    `Canceled gather data from cluster "hub"`,
+		},
+		{
+			Name:   "gather \"dr1\"",
+			Status: report.Failed,
+			Err:    `Failed to gather data from cluster "dr1"`,
+		},
 		{Name: "gather \"dr2\"", Status: report.Passed},
 	}
 	checkItems(t, cmd.report.Steps[1], items)
