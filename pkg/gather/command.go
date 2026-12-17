@@ -203,21 +203,26 @@ func (c *Command) gatherApplication(options gathering.Options) bool {
 		logging.ClusterNames(clusters), options)
 
 	var failedClusters []string
+	// Drain all results, even on cancellation, so every cluster can finish deleting temporary agent
+	// pods.
 	for r := range c.backend.Gather(c, clusters, options) {
 		step := &report.Step{Name: fmt.Sprintf("gather %q", r.Name), Duration: r.Duration}
 		if r.Err != nil {
-			msg := fmt.Sprintf("Failed to gather data from cluster %q", r.Name)
-			console.Error(msg)
-			c.Logger().Errorf("%s: %s", msg, r.Err)
-			step.Status = report.Failed
-			step.Err = fmt.Sprintf("Failed to gather data from cluster %q", r.Name)
-			failedClusters = append(failedClusters, r.Name)
-			c.current.AddStep(step)
+			if errors.Is(r.Err, context.Canceled) {
+				step.Status = report.Canceled
+				step.Err = fmt.Sprintf("Canceled gather data from cluster %q", r.Name)
+			} else {
+				step.Status = report.Failed
+				step.Err = fmt.Sprintf("Failed to gather data from cluster %q", r.Name)
+				failedClusters = append(failedClusters, r.Name)
+			}
+			console.Error(step.Err)
+			c.Logger().Errorf("%s: %s", step.Err, r.Err)
 		} else {
 			step.Status = report.Passed
-			c.current.AddStep(step)
 			console.Pass("Gathered data from cluster %q", r.Name)
 		}
+		c.current.AddStep(step)
 	}
 
 	c.Logger().Infof("Gathered clusters in %.2f seconds", time.Since(start).Seconds())

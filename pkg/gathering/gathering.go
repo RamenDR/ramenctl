@@ -42,7 +42,8 @@ type OutputReader interface {
 }
 
 // Namespaces gathers namespaces from all clusters storing data in outputDir. Returns a channel for
-// getting gather results. The channel is closed when all clusters are gathered.
+// getting gather results. Drain the channel even on cancellation so each cluster's gatherer can
+// finish cleanup, including deleting temporary agent pods, before the process exits.
 func Namespaces(ctx Context, clusters []*types.Cluster, options Options) <-chan Result {
 	results := make(chan Result)
 	var wg sync.WaitGroup
@@ -91,7 +92,7 @@ func gatherCluster(ctx Context, cluster *types.Cluster, options Options, salt ga
 		Log:        log.Named(cluster.Name),
 	}
 
-	g, err := gather.New(config, clusterDir, gatherOptions)
+	g, err := gather.New(ctx.Context(), config, clusterDir, gatherOptions)
 	if err != nil {
 		return err
 	}

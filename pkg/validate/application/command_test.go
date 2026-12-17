@@ -53,6 +53,11 @@ var (
 		GatherFunc:                helpers.GatherDataFailed,
 	}
 
+	gatherDataCanceled = &helpers.ValidationMock{
+		ApplicationNamespacesFunc: applicationMock.ApplicationNamespaces,
+		GatherFunc:                helpers.GatherDataCanceled[validation.Context],
+	}
+
 	inspectS3ProfilesCanceled = &helpers.ValidationMock{
 		ApplicationNamespacesFunc: applicationMock.ApplicationNamespaces,
 		GetSecretFunc:             helpers.GetSecretCanceled.GetSecret,
@@ -270,6 +275,49 @@ func TestValidateApplicationGatherClusterFailed(t *testing.T) {
 			Err:    `Failed to gather data from cluster "hub"`,
 		},
 		{Name: "gather \"dr1\"", Status: report.Passed},
+		{Name: "gather \"dr2\"", Status: report.Passed},
+	}
+	checkItems(t, validate.Report.Steps[1], items)
+	checkApplicationStatus(t, validate.Report, &report.ApplicationStatus{})
+	checkSummary(t, validate.Report, report.Summary{})
+}
+
+func TestValidateApplicationGatherClusterCanceled(t *testing.T) {
+	validate := testCommand(t, gatherDataCanceled, testK8s)
+	if err := validate.Run(); err == nil {
+		dumpCommandLog(t, validate)
+		t.Fatal("command did not fail")
+	}
+	checkReport(t, validate, report.Canceled)
+	checkError(t, validate.Report, "Canceled gather data from clusters")
+	checkApplication(t, validate.Report, testApplication)
+	checkNamespaces(t, validate.Report, reportNamespaces)
+	if len(validate.Report.Steps) != 2 {
+		t.Fatalf("unexpected steps %+v", validate.Report.Steps)
+	}
+	checkStep(t, validate.Report.Steps[0], &report.Step{
+		Name:   "validate config",
+		Status: report.Passed,
+	})
+	checkStep(t, validate.Report.Steps[1], &report.Step{
+		Name:   "validate application",
+		Status: report.Canceled,
+		Err:    "Canceled gather data from clusters",
+	})
+
+	// All cluster results are recorded, but S3 collection and validation are skipped.
+	items := []*report.Step{
+		{Name: "inspect application", Status: report.Passed},
+		{
+			Name:   "gather \"hub\"",
+			Status: report.Canceled,
+			Err:    `Canceled gather data from cluster "hub"`,
+		},
+		{
+			Name:   "gather \"dr1\"",
+			Status: report.Failed,
+			Err:    `Failed to gather data from cluster "dr1"`,
+		},
 		{Name: "gather \"dr2\"", Status: report.Passed},
 	}
 	checkItems(t, validate.Report.Steps[1], items)

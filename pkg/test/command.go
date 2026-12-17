@@ -229,7 +229,8 @@ func (c *Command) cleanTests() bool {
 	return c.runFlowFunc(c.cleanFlow)
 }
 
-func (c *Command) gatherData() {
+// gatherData collects diagnostics on a best-effort basis. It returns false on cancellation.
+func (c *Command) gatherData() bool {
 	console.Step("Gather data")
 	env := c.Env()
 	clusters := []*types.Cluster{env.Hub, env.C1, env.C2}
@@ -242,9 +243,18 @@ func (c *Command) gatherData() {
 	c.Logger().Infof("Gathering from clusters %q with options %+v",
 		logging.ClusterNames(clusters), options)
 
+	canceled := false
+	// Drain all results, even on cancellation, so every cluster can finish deleting temporary agent
+	// pods.
 	for r := range c.backend.Gather(c, clusters, options) {
 		if r.Err != nil {
-			msg := fmt.Sprintf("Failed to gather data from cluster %q", r.Name)
+			var msg string
+			if errors.Is(r.Err, context.Canceled) {
+				canceled = true
+				msg = fmt.Sprintf("Canceled gather data from cluster %q", r.Name)
+			} else {
+				msg = fmt.Sprintf("Failed to gather data from cluster %q", r.Name)
+			}
 			console.Error(msg)
 			c.Logger().Errorf("%s: %s", msg, r.Err)
 		} else {
@@ -253,6 +263,8 @@ func (c *Command) gatherData() {
 	}
 
 	c.Logger().Infof("Gathered clusters in %.2f seconds", time.Since(start).Seconds())
+
+	return !canceled
 }
 
 func (c *Command) gatherS3Data() {
@@ -417,7 +429,9 @@ func (c *Command) runFlowFunc(f flowFunc) bool {
 	}
 
 	if c.report.Status == report.Failed {
-		c.gatherData()
+		if !c.gatherData() {
+			return false
+		}
 		c.gatherS3Data()
 	}
 
