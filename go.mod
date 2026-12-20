@@ -14,7 +14,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/config v1.33.30
 	github.com/aws/aws-sdk-go-v2/credentials v1.21.11
 	github.com/aws/aws-sdk-go-v2/service/s3 v1.118.1
-	github.com/aws/smithy-go v1.29.0
+	github.com/aws/smithy-go v1.31.2
 	github.com/aymanbagabas/go-udiff v0.4.2
 	github.com/go-logr/zapr v1.3.0
 	github.com/nirs/kubectl-gather v0.15.0
