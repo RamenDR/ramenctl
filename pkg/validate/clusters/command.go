@@ -611,16 +611,36 @@ func (c *Command) validatedHubS3Profiles(
 		s.Value = append(s.Value, ps)
 	}
 
-	if len(s.Value) < minS3Profiles {
+	duplicates := duplicateS3ProfileNames(config.S3StoreProfiles)
+	switch {
+	case len(s.Value) < minS3Profiles:
 		s.State = report.Problem
 		s.Description = fmt.Sprintf("Found %d S3 profile(s), expected at least %d",
 			len(s.Value), minS3Profiles)
-	} else {
+	case len(duplicates) > 0:
+		s.State = report.Problem
+		s.Description = fmt.Sprintf("Duplicate S3 profile names: %s",
+			strings.Join(duplicates, ", "))
+	default:
 		s.State = report.OK
 	}
 	summary.AddValidation(c.Report.Summary, s)
 
 	return nil
+}
+
+// duplicateS3ProfileNames returns the profile names that appear more than once.
+func duplicateS3ProfileNames(profiles []ramenapi.S3StoreProfile) []string {
+	counts := map[string]int{}
+	var duplicates []string
+	for i := range profiles {
+		name := profiles[i].S3ProfileName
+		counts[name]++
+		if counts[name] == 2 {
+			duplicates = append(duplicates, name)
+		}
+	}
+	return duplicates
 }
 
 // validatedManagedClusterS3Profiles validates that managed cluster S3 profile fields
@@ -671,11 +691,16 @@ func (c *Command) validatedManagedClusterS3Profiles(
 	}
 
 	hubS3ProfileCount := len(c.Report.ClustersStatus.Hub.Ramen.ConfigMap.S3StoreProfiles.Value)
+	duplicates := duplicateS3ProfileNames(config.S3StoreProfiles)
 	switch {
 	case len(s.Value) < minS3Profiles:
 		s.State = report.Problem
 		s.Description = fmt.Sprintf("Found %d S3 profile(s), expected at least %d",
 			len(s.Value), minS3Profiles)
+	case len(duplicates) > 0:
+		s.State = report.Problem
+		s.Description = fmt.Sprintf("Duplicate S3 profile names: %s",
+			strings.Join(duplicates, ", "))
 	case len(s.Value) != hubS3ProfileCount:
 		s.State = report.Problem
 		s.Description = fmt.Sprintf("Found %d S3 profile(s), hub has %d",
