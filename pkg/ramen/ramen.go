@@ -408,8 +408,15 @@ func ClusterProfiles(
 		return nil, fmt.Errorf("no S3 profiles found in ramen config")
 	}
 	profiles := make([]*ramenapi.S3StoreProfile, 0, len(configData.S3StoreProfiles))
+	seen := map[string]struct{}{}
 	for i := range configData.S3StoreProfiles {
 		profile := &configData.S3StoreProfiles[i]
+		// Skip duplicate profile names, keeping the first one. Duplicates are reported during
+		// validation.
+		if _, ok := seen[profile.S3ProfileName]; ok {
+			continue
+		}
+		seen[profile.S3ProfileName] = struct{}{}
 		// Default empty namespace to configmap namespace.
 		if profile.S3SecretRef.Namespace == "" {
 			profile.S3SecretRef.Namespace = configMapNamespace

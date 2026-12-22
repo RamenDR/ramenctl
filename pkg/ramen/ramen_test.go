@@ -288,6 +288,29 @@ func TestApplicationProfiles(t *testing.T) {
 	}
 }
 
+func TestClusterProfilesDuplicates(t *testing.T) {
+	ctx := newTestContext(t)
+	writeConfigMap(t, ctx, []string{"profile-1", "profile-2", "profile-2"})
+
+	profiles, err := ClusterProfiles(
+		ctx.OutputReader(testHubName),
+		HubOperatorConfigMapName,
+		ctx.config.Namespaces.RamenHubNamespace,
+	)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	got := make([]string, len(profiles))
+	for i, p := range profiles {
+		got[i] = p.S3ProfileName
+	}
+	want := []string{"profile-1", "profile-2"}
+	if !slices.Equal(got, want) {
+		t.Errorf("expected profiles %v, got %v", want, got)
+	}
+}
+
 func TestApplicationProfilesErrors(t *testing.T) {
 	tests := []struct {
 		name        string

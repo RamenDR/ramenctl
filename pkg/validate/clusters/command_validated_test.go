@@ -225,6 +225,69 @@ func TestValidateControllerTypeCorruptedConfigMapLegacyDeployment(t *testing.T) 
 	}
 }
 
+// Duplicate S3 profile names in the hub configmap are reported as a problem.
+func TestValidateHubS3ProfilesDuplicate(t *testing.T) {
+	cmd := testCommand(t, &helpers.ValidationMock{}, testK8s)
+
+	config := &ramenapi.RamenConfig{
+		S3StoreProfiles: []ramenapi.S3StoreProfile{
+			{S3ProfileName: "minio-on-dr1"},
+			{S3ProfileName: "minio-on-dr2"},
+			{S3ProfileName: "minio-on-dr2"},
+		},
+	}
+
+	s := &report.ValidatedS3StoreProfilesList{}
+	if err := cmd.validatedHubS3Profiles(s, testK8s.env.Hub, config, "ramen-system"); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	expected := report.Validated{
+		State:       report.Problem,
+		Description: "Duplicate S3 profile names: minio-on-dr2",
+	}
+	if s.Validated != expected {
+		t.Errorf("unexpected validation\n%s", helpers.UnifiedDiff(t, expected, s.Validated))
+	}
+}
+
+// Duplicate S3 profile names in a managed cluster configmap are reported as a problem.
+func TestValidateManagedClusterS3ProfilesDuplicate(t *testing.T) {
+	cmd := testCommand(t, &helpers.ValidationMock{}, testK8s)
+
+	config := &ramenapi.RamenConfig{
+		S3StoreProfiles: []ramenapi.S3StoreProfile{
+			{S3ProfileName: "minio-on-dr1"},
+			{S3ProfileName: "minio-on-dr2"},
+			{S3ProfileName: "minio-on-dr2"},
+		},
+	}
+
+	err := cmd.validatedHubS3Profiles(
+		&cmd.Report.ClustersStatus.Hub.Ramen.ConfigMap.S3StoreProfiles,
+		testK8s.env.Hub,
+		config,
+		"ramen-system",
+	)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	s := &report.ValidatedS3StoreProfilesList{}
+	err = cmd.validatedManagedClusterS3Profiles(s, testK8s.env.C1, config, "ramen-system")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	expected := report.Validated{
+		State:       report.Problem,
+		Description: "Duplicate S3 profile names: minio-on-dr2",
+	}
+	if s.Validated != expected {
+		t.Errorf("unexpected validation\n%s", helpers.UnifiedDiff(t, expected, s.Validated))
+	}
+}
+
 func testCorruptedConfigMap() *corev1.ConfigMap {
 	return &corev1.ConfigMap{
 		Data: map[string]string{
